@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Alert } from '@/components/ui/alert/alert';
 import { Button } from '@/components/ui/button/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog/confirm-dialog';
 import { DataTable } from '@/components/ui/data-table/data-table';
 import { EntityForm } from '@/components/ui/entity-form/entity-form';
 import { QueryState } from '@/components/ui/query-state/query-state';
@@ -15,6 +16,13 @@ export function CentersTab() {
   const deactivateCenter = useDeactivateCenter();
   const { flash, success, error } = useFlashMessage();
   const [formOpen, setFormOpen] = useState(false);
+  const [toDeactivate, setToDeactivate] = useState(null);
+
+  const confirmDeactivate = () => {
+    const target = toDeactivate;
+    setToDeactivate(null);
+    deactivateCenter.mutate(target.IdC, { onSuccess: () => success('Centro dado de baja.'), onError: error });
+  };
   const [filter, setFilter] = useState('');
 
   const filteredCenters = useMemo(() => {
@@ -47,7 +55,7 @@ export function CentersTab() {
       header: 'Acciones',
       render: (c) =>
         !c.FechaBaja && (
-          <Button size="sm" variant="danger" onClick={() => deactivateCenter.mutate(c.IdC, { onError: error })}>
+          <Button size="sm" variant="danger" onClick={() => setToDeactivate(c)}>
             Baja
           </Button>
         ),
@@ -67,6 +75,15 @@ export function CentersTab() {
       <QueryState query={centersQuery}>
         <DataTable caption="Centros" columns={columns} rows={filteredCenters} getRowKey={(c) => c.IdC} isRowMuted={(c) => !!c.FechaBaja} />
       </QueryState>
+      {toDeactivate && (
+        <ConfirmDialog
+          title="Dar de baja"
+          message={`¿Dar de baja el centro «${toDeactivate.Nombre}»? Sus datos se conservan; dejará de aparecer en las altas.`}
+          confirmLabel="Dar de baja"
+          onConfirm={confirmDeactivate}
+          onCancel={() => setToDeactivate(null)}
+        />
+      )}
     </>
   );
 }

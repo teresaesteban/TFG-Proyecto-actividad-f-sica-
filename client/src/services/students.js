@@ -13,5 +13,7 @@ export const createFamilyCode = (idI) => post(`/escolares/${idI}/codigo-familia`
 export const fetchStudentReport = (idI, fecha) => api(`/escolares/${idI}/informe${dateQuery(fecha)}`);
 
 export async function openStudentReportPdf(idI, fecha) {
-  saveBlob(await apiBlob(`/escolares/${idI}/informe.pdf${dateQuery(fecha)}`));
+  // Se descarga con nombre: abrir una pestaña después de la petición lo bloquean los navegadores.
+  const blob = await apiBlob(`/escolares/${idI}/informe.pdf${dateQuery(fecha)}`);
+  saveBlob(blob, `informe-arafit-${idI}${fecha ? `-${fecha}` : ''}.pdf`);
 }

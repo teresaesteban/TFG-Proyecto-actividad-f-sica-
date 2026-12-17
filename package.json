@@ -14,10 +14,13 @@
     "build": "npm run build -w server -w client",
     "start": "npm start -w server",
     "lint": "biome check client server motor",
-    "lint:fix": "biome check --write client server motor"
+    "lint:fix": "biome check --write client server motor",
+    "e2e": "npm run build && playwright test"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@biomejs/biome": "^2.6.6",
+    "@playwright/test": "^1.66.0",
     "concurrently": "^9.0.0"
   }
 }

@@ -1,0 +1,125 @@
+@use "@/styles/mixins" as *;
+
+.sheet-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+
+  &__list {
+    display: grid;
+    gap: var(--space-3);
+    padding: 0;
+    margin: 0;
+    list-style: none;
+    counter-reset: prueba;
+
+    @include from($breakpoint-lg) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  &__item {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    background: var(--color-surface);
+    border: 1.5px solid var(--color-border-soft);
+    border-radius: var(--radius-md);
+    counter-increment: prueba;
+  }
+
+  &__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  &__label {
+    font-weight: 700;
+
+    &::before {
+      content: counter(prueba) ". ";
+      color: var(--color-text-muted);
+    }
+  }
+
+  &__unit {
+    font-weight: 400;
+    color: var(--color-text-muted);
+  }
+
+  &__hint {
+    margin: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
+
+  &__controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  &__input {
+    @include control;
+    width: 9rem;
+    min-height: 3.25rem;
+    font-size: var(--font-size-lg);
+    font-weight: 700;
+    text-align: right;
+    border-color: var(--color-ink);
+
+    &:focus-visible {
+      background: #fbffe6;
+      box-shadow: 3px 3px 0 var(--color-accent);
+    }
+  }
+
+  &__state {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-size: var(--font-size-sm);
+    font-weight: 500;
+
+    &::before {
+      content: "";
+      flex: none;
+      width: 0.6rem;
+      height: 0.6rem;
+      background: currentcolor;
+      border-radius: 50%;
+    }
+
+    &--sincronizado {
+      color: var(--color-success);
+    }
+
+    &--pendiente {
+      color: var(--color-warning-strong);
+      font-weight: 700;
+    }
+
+    &--conflicto,
+    &--error {
+      color: var(--color-danger);
+      font-weight: 700;
+    }
+
+    &--none {
+      color: var(--color-text-muted);
+    }
+  }
+
+  &__bmi {
+    margin: 0;
+  }
+
+  &__submit {
+    align-self: flex-start;
+  }
+}

@@ -16,9 +16,10 @@ Para probar la instalación como PWA y el modo sin conexión usa la versión com
 
 ```bash
 npm run build
-npm run start -w server &                          # API
-npm run preview -w client                          # web en :5173 (proxy /api → :3000)
+ARAFIT_CLIENT_DIR=../client/dist npm run start -w server   # API y web compilada en http://localhost:3000 (ruta relativa a server/)
 ```
+
+Con `ARAFIT_CLIENT_DIR` la API sirve también la web (un solo proceso, sin proxy): es como funciona la demo publicada y las pruebas E2E (`npm run e2e`, Playwright en escritorio y móvil).
 
 Pruebas: `npm test` (motor, API y cliente). Calidad: `npm run lint` / `npm run lint:fix` (Biome). Requiere Node 24 (`.nvmrc`).
 
@@ -29,6 +30,33 @@ Pruebas: `npm test` (motor, API y cliente). Calidad: `npm run lint` / `npm run l
 | `motor/` | Motor científico en JS puro (IMC, Z por LMS, percentil, interpolación por edad exacta). Sin acceso a BD. |
 | `server/` | API REST NestJS 10 + TypeScript (módulos, DTOs con class-validator, Swagger en `/swagger`, health en `/api/salud`) sobre SQLite (`node:sqlite`) en dos ficheros: `datos.db` (pseudonimizado) e `identidad.db` (datos personales cifrados con AES-256-GCM). Configuración en `server/.env.example`. |
 | `client/` | React + Vite PWA. Dexie/IndexedDB con cola de sincronización y datos locales cifrados con Web Crypto. |
+
+## Acceso
+
+Login con correo y contraseña (hash scrypt, token firmado de 12 h, bloqueo tras 5 fallos en 15 min por correo / 30 por IP).
+
+- **Usuarios de demo:** contraseña `arafit-demo` en local (o la de `ARAFIT_DEMO_PASSWORD`). En modo demo la pantalla de acceso lista los perfiles y entra con un clic.
+- **Docentes nuevos:** al darlos de alta, Dirección ve una contraseña inicial **una sola vez**; desde la lista de docentes puede generar otra («Contraseña»).
+- **Dirección, Investigación y Administración:** las da de alta Administración técnica (pestaña *Usuarios*), que también puede restablecer contraseñas y dar de baja cuentas.
+- **Familias:** se registran solas en «Crear cuenta» con el código de familia que genera Dirección (en demo, `NUEVAFAM`).
+- **¿Has olvidado tu contraseña?:** envía por correo un enlace de un solo uso (1 h). Necesita SMTP (`SMTP_*` en `.env`, p. ej. Gmail con contraseña de aplicación); sin él, el enlace se escribe en el log de la API.
+- **Cambiar la propia contraseña:** icono de la llave en la barra lateral.
+
+## Publicar en internet (Docker + HTTPS)
+
+Requisitos: un servidor con Docker, un dominio cuyo registro DNS apunte a él y los puertos 80 y 443 abiertos.
+
+```bash
+cp .env.example .env      # rellena dominio, secretos y modo demo
+docker compose up -d --build
+```
+
+Caddy obtiene y renueva el certificado HTTPS solo. **HTTPS es obligatorio**: sin él el navegador no permite el service worker (PWA/offline) ni Web Crypto (cifrado local). Para probar en local usa `ARAFIT_DOMAIN=localhost`.
+
+- `ARAFIT_ID_KEY` cifra los datos personales: guárdala aparte; si se pierde no se pueden descifrar.
+- `ARAFIT_DEMO_MODE=true` publica la contraseña de demo en la pantalla de acceso: úsalo solo con datos sintéticos.
+- Copia de seguridad: los datos están en el volumen `arafit-data` (`datos.db` e `identidad.db`), p. ej. `docker compose cp api:/app/data ./backup-$(date +%F)`.
+- Estado: `docker compose ps` (la API tiene healthcheck en `/api/salud`), logs con `docker compose logs -f api`.
 
 ## Perfiles de demostración (RBAC)
 
@@ -52,7 +80,7 @@ Pruebas: `npm test` (motor, API y cliente). Calidad: `npm run lint` / `npm run l
 | RF-05 motor | LMS con referencia versionada; recalcular al activar otra versión sin tocar el dato bruto |
 | RF-06 informes | Individual web + PDF; de aula con k-anonimato (k=10) |
 | RF-07 exportación | API REST, CSV y JSON |
-| RNF-02 | Cifrado de identidad, auditoría de solo inserción (triggers). **Pendiente:** OIDC real (hay login demo) y TLS en despliegue |
+| RNF-02 | Cifrado de identidad, auditoría de solo inserción (triggers), login con contraseña (scrypt) y límite de intentos, HTTPS con Caddy. **Pendiente:** OIDC contra Keycloak |
 | RNF-03 | Etiquetas, foco visible, contraste, roles ARIA; **pendiente:** pasar axe-core |
 
 ## Pendiente / siguientes pasos

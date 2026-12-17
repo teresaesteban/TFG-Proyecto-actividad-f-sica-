@@ -1,3 +1,4 @@
+# Despliegue: cp .env.example .env, rellena los valores y ejecuta `docker compose up -d --build`.
 services:
   api:
     build: .
@@ -7,22 +8,58 @@ services:
       ARAFIT_DATA_DIR: /app/data
       ARAFIT_TOKEN_SECRET: ${ARAFIT_TOKEN_SECRET:?Falta ARAFIT_TOKEN_SECRET}
       ARAFIT_ID_KEY: ${ARAFIT_ID_KEY:?Falta ARAFIT_ID_KEY}
+      # Datos sintéticos y botón de perfiles demo en la pantalla de acceso (true para enseñar el prototipo)
+      ARAFIT_DEMO_MODE: ${ARAFIT_DEMO_MODE:-false}
+      ARAFIT_DEMO_PASSWORD: ${ARAFIT_DEMO_PASSWORD:?Falta ARAFIT_DEMO_PASSWORD}
+      # Enlaces de los correos y envío por SMTP (vacío = sin envío: el enlace sale en el log)
+      APP_URL: https://${ARAFIT_DOMAIN:?Falta ARAFIT_DOMAIN}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-}
       PORT: "3000"
+      # Misma origen (la web y la API van por el mismo dominio): no hace falta CORS
       CORS_ORIGINS: ""
+      # Caddy -> nginx -> api: dos proxies de confianza para ver la IP real del usuario
+      TRUST_PROXY: "2"
     volumes:
       - arafit-data:/app/data
     expose:
       - "3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/salud').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
 
   web:
     build:
       context: .
       dockerfile: Dockerfile.web
     restart: unless-stopped
-    ports:
-      - "${ARAFIT_PORT:-8080}:80"
+    expose:
+      - "80"
     depends_on:
-      - api
+      api:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      ARAFIT_DOMAIN: ${ARAFIT_DOMAIN:?Falta ARAFIT_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
 
 volumes:
   arafit-data:
+  caddy-data:
+  caddy-config:

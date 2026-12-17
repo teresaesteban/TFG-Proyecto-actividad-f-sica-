@@ -1,0 +1,7 @@
+# HTTPS automático (Let's Encrypt) delante de la web. ARAFIT_DOMAIN debe apuntar (DNS) a este servidor
+# y los puertos 80 y 443 deben estar abiertos. Para probar en local: ARAFIT_DOMAIN=localhost (certificado autofirmado).
+{$ARAFIT_DOMAIN} {
+	encode gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	reverse_proxy web:80
+}

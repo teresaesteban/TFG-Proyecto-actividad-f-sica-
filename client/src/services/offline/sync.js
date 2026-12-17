@@ -31,9 +31,12 @@ export async function syncPending() {
       if (item.idR) {
         try {
           await updateRecord(item.idR, { lectura: data.lectura, observacion: data.observacion });
-          await db.mediciones.update(item.idCliente, { estado: SYNCED });
+          await db.mediciones.update(item.idCliente, { estado: SYNCED, error: null });
         } catch (e) {
-          await db.mediciones.update(item.idCliente, { estado: e.status === 403 ? ERROR : PENDING });
+          // Un 4xx (dato no válido, sin permiso, no existe) no se arregla reintentando: se marca con su motivo.
+          // Sin conexión o error del servidor: sigue pendiente y se reintentará.
+          const rejected = e.status >= 400 && e.status < 500;
+          await db.mediciones.update(item.idCliente, rejected ? { estado: ERROR, error: e.message } : { estado: PENDING });
         }
       } else {
         records.push({
@@ -50,7 +53,11 @@ export async function syncPending() {
     if (records.length) {
       const { resultados } = await syncRecords(records);
       for (const result of resultados) {
-        await db.mediciones.update(result.idCliente, { estado: RESULT_STATES[result.estado], idR: result.idR ?? null });
+        await db.mediciones.update(result.idCliente, {
+          estado: RESULT_STATES[result.estado],
+          idR: result.idR ?? null,
+          error: result.error ?? null,
+        });
         if (result.estado !== 'rechazado') sent++;
       }
     }

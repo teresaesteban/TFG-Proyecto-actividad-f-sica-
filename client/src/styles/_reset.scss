@@ -6,6 +6,18 @@
   box-sizing: border-box;
 }
 
+// En móvil la cabecera y las pestañas inferiores son fijas: al llevar el foco a un campo
+// (teclado, Enter en captura) no debe quedar tapado por ellas (WCAG 2.4.11).
+html {
+  scroll-padding-block: calc(var(--header-height) + var(--space-4)) calc(var(--bottom-nav-height) + var(--space-4));
+}
+
+@include from($breakpoint-lg) {
+  html {
+    scroll-padding-block: var(--space-4);
+  }
+}
+
 body {
   margin: 0;
   font-family: var(--font-sans);

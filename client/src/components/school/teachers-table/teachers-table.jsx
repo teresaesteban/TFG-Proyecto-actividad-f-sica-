@@ -1,7 +1,7 @@
 import { Button } from '@/components/ui/button/button';
 import { DataTable } from '@/components/ui/data-table/data-table';
 
-export function TeachersTable({ teachers, groups, onDeactivate, onAssignGroups }) {
+export function TeachersTable({ teachers, groups, onDeactivate, onAssignGroups, onResetPassword }) {
   const groupLabel = (ids) => {
     if (!ids?.length) return '—';
     return ids
@@ -25,6 +25,9 @@ export function TeachersTable({ teachers, groups, onDeactivate, onAssignGroups }
           <span style={{ display: 'flex', gap: 'var(--space-2)' }}>
             <Button size="sm" onClick={() => onAssignGroups(t)}>
               Grupos
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => onResetPassword(t)}>
+              Contraseña
             </Button>
             <Button size="sm" variant="danger" onClick={() => onDeactivate(t)}>
               Baja

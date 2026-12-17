@@ -5,11 +5,13 @@ import { CentersTab } from '@/components/admin/centers-tab/centers-tab';
 import { ImportTab } from '@/components/admin/import-tab/import-tab';
 import { ProjectsTab } from '@/components/admin/projects-tab/projects-tab';
 import { ReferencesTab } from '@/components/admin/references-tab/references-tab';
+import { UsersTab } from '@/components/admin/users-tab/users-tab';
 import { Card } from '@/components/ui/card/card';
 import { Tabs } from '@/components/ui/tabs/tabs';
 
 const TABS = [
   { id: 'centros', label: 'Centros', Panel: CentersTab },
+  { id: 'usuarios', label: 'Usuarios', Panel: UsersTab },
   { id: 'pruebas', label: 'Catálogo de pruebas', Panel: ActivitiesTab },
   { id: 'referencias', label: 'Tablas de referencia', Panel: ReferencesTab },
   { id: 'proyectos', label: 'Proyectos', Panel: ProjectsTab },

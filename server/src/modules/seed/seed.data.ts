@@ -2,8 +2,8 @@ type Lms = { L: number; M: number; S: number };
 
 // [clave, nombre, unidad, valorMin, valorMax, alertaMin, alertaMax, derivada, mejorSiMayor, nivel]
 export const ACTIVITIES: [string, string, string, number, number, number, number, number, number, string][] = [
-  ['peso', 'Peso', 'kg', 15, 120, 18, 90, 0, 1, 'basico'],
-  ['talla', 'Talla', 'cm', 100, 210, 110, 195, 0, 1, 'basico'],
+  ['peso', 'Peso', 'kg', 15, 120, 18, 90, 0, 0, 'basico'],
+  ['talla', 'Talla', 'cm', 100, 210, 110, 195, 0, 0, 'basico'],
   ['cintura', 'Perímetro de cintura', 'cm', 35, 130, 40, 110, 0, 0, 'avanzado'],
   ['salto', 'Salto horizontal', 'cm', 30, 300, 60, 260, 0, 1, 'basico'],
   ['dinamometria', 'Dinamometría manual', 'kg', 3, 80, 5, 70, 0, 1, 'avanzado'],
@@ -72,3 +72,6 @@ export function syntheticNif(n: number): string {
   const num = 90000000 + n;
   return `${num}${letters[num % 23]}`;
 }
+
+/** Código de familia SIN usar, para probar el registro de una familia nueva («Crear cuenta de familia»). */
+export const FAMILY_SIGNUP_DEMO_CODE = 'NUEVAFAM';

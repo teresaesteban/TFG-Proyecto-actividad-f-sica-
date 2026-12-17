@@ -20,6 +20,8 @@ describe('measurementWarning', () => {
 describe('format', () => {
   it('acepta coma decimal', () => {
     expect(parseDecimal('12,5')).toBe(12.5);
+    expect(parseDecimal('')).toBeNaN();
+    expect(parseDecimal('  ')).toBeNaN();
   });
 
   it('alterna valores en una lista sin mutarla', () => {

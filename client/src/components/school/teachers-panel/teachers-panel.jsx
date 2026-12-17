@@ -1,15 +1,17 @@
 import { useState } from 'react';
 import { AssignGroups } from '@/components/school/assign-groups/assign-groups';
+import { CredentialNotice } from '@/components/school/credential-notice/credential-notice';
 import { TeachersTable } from '@/components/school/teachers-table/teachers-table';
 import { TransferNotice } from '@/components/school/transfer-notice/transfer-notice';
 import { Alert } from '@/components/ui/alert/alert';
 import { Button } from '@/components/ui/button/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog/confirm-dialog';
 import { EntityForm } from '@/components/ui/entity-form/entity-form';
 import { QueryState } from '@/components/ui/query-state/query-state';
 import { TEACHER_FIELDS } from '@/constants/forms';
 import { useFlashMessage } from '@/hooks/use-flash-message';
 import { useGroups } from '@/hooks/use-groups';
-import { useAssignTeacherGroups, useCreateTeacher, useDeactivateTeacher, useTeachers } from '@/hooks/use-teachers';
+import { useAssignTeacherGroups, useCreateTeacher, useDeactivateTeacher, useResetTeacherPassword, useTeachers } from '@/hooks/use-teachers';
 
 export function TeachersPanel() {
   const teachersQuery = useTeachers();
@@ -21,15 +23,30 @@ export function TeachersPanel() {
   const [formOpen, setFormOpen] = useState(false);
   const [transfer, setTransfer] = useState(null);
   const [assigning, setAssigning] = useState(null);
+  const [resetting, setResetting] = useState(null);
+  const [toDeactivate, setToDeactivate] = useState(null);
+  const [credential, setCredential] = useState(null);
+  const resetTeacherPassword = useResetTeacherPassword();
 
   const teachers = teachersQuery.data ?? [];
   const groups = groupsQuery.data ?? [];
 
   const create = async (values) => {
     try {
-      await createTeacher.mutateAsync(values);
+      const result = await createTeacher.mutateAsync(values);
       setFormOpen(false);
       success('Docente dado de alta.');
+      setCredential({ correo: values.correo, contrasena: result.contrasenaInicial });
+    } catch (e) {
+      error(e);
+    }
+  };
+
+  const resetPassword = async (teacher) => {
+    setResetting(null);
+    try {
+      const result = await resetTeacherPassword.mutateAsync(teacher.IdPA);
+      setCredential({ correo: teacher.Correo, contrasena: result.contrasena });
     } catch (e) {
       error(e);
     }
@@ -69,10 +86,35 @@ export function TeachersPanel() {
         <TeachersTable
           teachers={teachers}
           groups={groups}
-          onDeactivate={(teacher) => deactivate(teacher.IdPA)}
+          onDeactivate={setToDeactivate}
           onAssignGroups={setAssigning}
+          onResetPassword={setResetting}
         />
       </QueryState>
+      {toDeactivate && (
+        <ConfirmDialog
+          title="Dar de baja"
+          message={`¿Dar de baja a ${toDeactivate.Nombre} ${toDeactivate.Apellido1 ?? ''}? Dejará de poder entrar; sus mediciones se conservan.`}
+          confirmLabel="Dar de baja"
+          onConfirm={() => {
+            setToDeactivate(null);
+            deactivate(toDeactivate.IdPA);
+          }}
+          onCancel={() => setToDeactivate(null)}
+        />
+      )}
+      {resetting && (
+        <ConfirmDialog
+          title="Restablecer contraseña"
+          message={`Se generará una contraseña nueva para ${resetting.Nombre} ${resetting.Apellido1 ?? ''} y la actual dejará de valer.`}
+          confirmLabel="Generar contraseña"
+          onConfirm={() => resetPassword(resetting)}
+          onCancel={() => setResetting(null)}
+        />
+      )}
+      {credential && (
+        <CredentialNotice {...credential} who="el docente" listName="la lista de docentes" onClose={() => setCredential(null)} />
+      )}
       {transfer && (
         <TransferNotice
           records={transfer.records}

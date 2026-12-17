@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { RequestContext } from '@/common/request-context';
 import { now } from '@/common/utils/dates';
@@ -22,6 +22,19 @@ export class ReferencesService {
   }
 
   create(ctx: RequestContext, dto: CreateReferenceDto) {
+    if (this.db.get('SELECT 1 FROM ReferenciaVersion WHERE Nombre = ? AND Version = ?', dto.nombre, dto.version)) {
+      const error = `Ya existe la versión ${dto.version} de ${dto.nombre}`;
+      throw new ConflictException({ error, errores: { version: error } });
+    }
+    const activities = new Set(this.db.all<{ IdA: number }>('SELECT IdA FROM Actividad WHERE FechaBaja IS NULL').map((a) => a.IdA));
+    const seen = new Set<string>();
+    dto.valores.forEach((v, i) => {
+      if (!activities.has(v.idA)) throw new BadRequestException({ error: `Fila ${i + 1}: la prueba ${v.idA} no existe` });
+      const key = `${v.idA}|${v.sexo}|${v.edad}`;
+      if (seen.has(key))
+        throw new BadRequestException({ error: `Fila ${i + 1}: repetida (prueba ${v.idA}, sexo ${v.sexo}, edad ${v.edad})` });
+      seen.add(key);
+    });
     const idRef = this.db.transaction(() => {
       const id = this.db.run(
         'INSERT INTO ReferenciaVersion (Nombre, Fuente, Version, FechaCarga, Activa) VALUES (?,?,?,?,0)',

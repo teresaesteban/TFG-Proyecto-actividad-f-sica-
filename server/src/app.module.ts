@@ -12,6 +12,7 @@ import { DatabaseModule } from './modules/database/database.module';
 import { ExportModule } from './modules/export/export.module';
 import { HealthModule } from './modules/health/health.module';
 import { IdentityModule } from './modules/identity/identity.module';
+import { MailModule } from './modules/mail/mail.module';
 import { ProjectsModule } from './modules/projects/projects.module';
 import { RecordsModule } from './modules/records/records.module';
 import { ReferencesModule } from './modules/references/references.module';
@@ -19,6 +20,7 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { SeedModule } from './modules/seed/seed.module';
 import { StudentsModule } from './modules/students/students.module';
 import { TeachersModule } from './modules/teachers/teachers.module';
+import { UsersModule } from './modules/users/users.module';
 
 @Module({
   imports: [
@@ -37,6 +39,7 @@ import { TeachersModule } from './modules/teachers/teachers.module';
     AuditModule,
     AuthModule,
     IdentityModule,
+    MailModule,
     CalculationModule,
     // Funcionalidades
     ActivitiesModule,
@@ -50,6 +53,7 @@ import { TeachersModule } from './modules/teachers/teachers.module';
     SeedModule,
     StudentsModule,
     TeachersModule,
+    UsersModule,
   ],
 })
 export class AppModule {}

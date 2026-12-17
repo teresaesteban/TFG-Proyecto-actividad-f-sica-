@@ -7,6 +7,14 @@ import { DatabaseService } from '../database/database.service';
 import { Proyecto, ProyectoCentro, ProyectoInvestigador } from '../database/types';
 import { AssignCentersDto, AssignResearchersDto, CreateProjectDto, UpdateProjectDto } from './dto';
 
+/** La fecha de fin, si se indica, no puede ser anterior a la de inicio. */
+function checkDates(inicio: string, fin?: string | null) {
+  if (fin && fin < inicio) {
+    const error = 'La fecha de fin no puede ser anterior a la de inicio';
+    throw new BadRequestException({ error, errores: { fechaFin: error } });
+  }
+}
+
 @Injectable()
 export class ProjectsService {
   constructor(
@@ -33,6 +41,7 @@ export class ProjectsService {
   }
 
   create(ctx: RequestContext, dto: CreateProjectDto) {
+    checkDates(dto.fechaInicio, dto.fechaFin);
     const timestamp = now();
     const idP = this.db.run(
       'INSERT INTO Proyecto (Nombre, Descripcion, FechaInicio, FechaFin, FechaAlta) VALUES (?,?,?,?,?)',
@@ -49,6 +58,7 @@ export class ProjectsService {
   update(ctx: RequestContext, id: number, dto: UpdateProjectDto) {
     const project = this.db.get<Proyecto>('SELECT * FROM Proyecto WHERE IdP = ? AND FechaBaja IS NULL', id);
     if (!project) throw new NotFoundException({ error: 'Proyecto no encontrado' });
+    checkDates(dto.fechaInicio ?? project.FechaInicio, dto.fechaFin ?? project.FechaFin);
     this.db.run(
       'UPDATE Proyecto SET Nombre = ?, Descripcion = ?, FechaInicio = ?, FechaFin = ? WHERE IdP = ?',
       dto.nombre ?? project.Nombre,

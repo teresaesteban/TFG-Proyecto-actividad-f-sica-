@@ -17,3 +17,4 @@ export const RQ_CONFLICTS = 'CONFLICTS';
 export const RQ_LOCAL_CAPTURE = 'LOCAL_CAPTURE';
 export const RQ_PENDING_COUNT = 'PENDING_COUNT';
 export const RQ_PROJECTS = 'PROJECTS';
+export const RQ_USERS = 'USERS';

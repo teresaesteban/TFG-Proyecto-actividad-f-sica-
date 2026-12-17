@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { RQ_TEACHERS } from '@/constants/react-query';
-import { assignTeacherGroups, createTeacher, deactivateTeacher, fetchTeachers } from '@/services/teachers';
+import { assignTeacherGroups, createTeacher, deactivateTeacher, fetchTeachers, resetTeacherPassword } from '@/services/teachers';
 
 export const useTeachers = () => useQuery({ queryKey: [RQ_TEACHERS], queryFn: fetchTeachers });
 
@@ -24,3 +24,5 @@ export function useAssignTeacherGroups() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: [RQ_TEACHERS] }),
   });
 }
+
+export const useResetTeacherPassword = () => useMutation({ mutationFn: resetTeacherPassword });

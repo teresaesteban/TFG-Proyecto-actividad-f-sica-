@@ -10,6 +10,7 @@ import { HelpText } from '@/components/ui/help-text/help-text';
 import { useBootstrap } from '@/hooks/use-bootstrap';
 import { useCaptureSession, useConflicts, useValidateRecord } from '@/hooks/use-capture-session';
 import { todayIso } from '@/utils/format';
+import { sessionDateError } from '@/utils/session-date';
 
 const TITLE = 'Captura por grupo';
 const NO_STUDENTS = [];
@@ -34,9 +35,15 @@ export default function CapturePage() {
   const conflicts = useConflicts();
   const validate = useValidateRecord();
 
+  const dateError = sessionDateError(date);
+
   const commit = async (student) => {
     const text = drafts[student.idI];
     if (text === undefined || text === '') return;
+    if (dateError) {
+      setError(dateError);
+      return;
+    }
     const result = await session.saveValue(student, text);
     if (result.message) {
       setError(result.message);
@@ -76,7 +83,7 @@ export default function CapturePage() {
             Descargar de nuevo
           </Button>
         </HelpText>
-        {error && <Alert variant="error">{error}</Alert>}
+        {(dateError || error) && <Alert variant="error">{dateError || error}</Alert>}
         <CaptureSummary students={students} measurements={session.measurements} server={session.server} absent={session.absent} />
         <CaptureTable
           students={students}

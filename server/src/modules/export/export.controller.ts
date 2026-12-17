@@ -1,11 +1,11 @@
 import { Body, Controller, Get, HttpCode, Post, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Response } from 'express';
+import type { Response } from 'express';
 
 import { Ctx, Roles } from '@/common/decorators';
 import { RequestContext } from '@/common/request-context';
 import { PROFILES } from '@/constants/profiles';
-import { ExportQueryDto, ImportDto } from './dto';
+import { ExportQueryDto, ImportCsvDto, ImportDto } from './dto';
 import { ExportService } from './export.service';
 
 @ApiTags('Exportación e importación')
@@ -24,7 +24,8 @@ export class ExportController {
       return res.json(result.rows);
     }
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="arafit-export.csv"');
+    const filename = query.formato === 'excel' ? 'arafit-export-excel.csv' : 'arafit-export.csv';
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
     return res.send(result.csv);
   }
 
@@ -38,8 +39,7 @@ export class ExportController {
   @Post('import/csv')
   @HttpCode(200)
   @Roles(PROFILES.ADMIN)
-  importCsv(@Ctx() ctx: RequestContext, @Body() body: { csv: string }) {
-    const rows = this.exporter.parseCsv(body.csv);
-    return this.exporter.import(ctx, rows);
+  importCsv(@Ctx() ctx: RequestContext, @Body() dto: ImportCsvDto) {
+    return this.exporter.import(ctx, this.exporter.parseCsv(dto.csv), { simular: dto.simular === true });
   }
 }

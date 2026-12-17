@@ -6,6 +6,7 @@ export interface Usuario {
   Perfil: string;
   Correo: string;
   Nombre: string | null;
+  ContrasenaHash: string | null;
   FechaAlta: string;
   FechaBaja: string | null;
 }

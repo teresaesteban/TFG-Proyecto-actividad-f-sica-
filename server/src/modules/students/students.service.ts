@@ -5,10 +5,21 @@ import { RequestContext } from '@/common/request-context';
 import { isValidDate, now, today } from '@/common/utils/dates';
 import { PROFILES } from '@/constants/profiles';
 import { AuditService } from '../audit/audit.service';
+import { AuthService } from '../auth/auth.service';
 import { DatabaseService } from '../database/database.service';
-import { Grupo, Individuo, Matricula, VinculoFamilia } from '../database/types';
+import { Grupo, Individuo, Matricula, Usuario, VinculoFamilia } from '../database/types';
 import { IdentityService } from '../identity/identity.service';
-import { ChangeGroupDto, CreateStudentDto, TransferDto } from './dto';
+import { ChangeGroupDto, CreateStudentDto, RegisterFamilyDto, TransferDto } from './dto';
+
+/** Edad escolar admitida (de infantil a bachillerato, con margen). */
+const MIN_STUDENT_AGE = 5;
+const MAX_STUDENT_AGE = 18;
+
+/** Años cumplidos en `day` (ambas fechas en formato YYYY-MM-DD). */
+function ageOn(birth: string, day: string): number {
+  const years = Number(day.slice(0, 4)) - Number(birth.slice(0, 4));
+  return day.slice(5) < birth.slice(5) ? years - 1 : years;
+}
 
 @Injectable()
 export class StudentsService {
@@ -16,9 +27,11 @@ export class StudentsService {
     private readonly db: DatabaseService,
     private readonly identity: IdentityService,
     private readonly audit: AuditService,
+    private readonly auth: AuthService,
   ) {}
 
-  private assignedGroups(ctx: RequestContext): number[] | null {
+  /** Grupos asignados a un docente; null si no tiene restricción (Dirección, o docente sin asignaciones). */
+  assignedGroups(ctx: RequestContext): number[] | null {
     if (ctx.user.Perfil !== PROFILES.TEACHER || !ctx.user.IdPA) return null;
     const rows = this.db.all<{ IdGr: number }>('SELECT IdGr FROM AsignacionGrupo WHERE IdPA = ?', ctx.user.IdPA);
     return rows.length ? rows.map((r) => r.IdGr) : null;
@@ -97,6 +110,11 @@ export class StudentsService {
   create(ctx: RequestContext, dto: CreateStudentDto): { status: 200 | 201; body: Record<string, unknown> } {
     const errores: Record<string, string> = {};
     if (!isValidDate(dto.fechaNac) || dto.fechaNac > today()) errores.fechaNac = 'Fecha no válida';
+    else {
+      const age = ageOn(dto.fechaNac, today());
+      if (age < MIN_STUDENT_AGE || age > MAX_STUDENT_AGE)
+        errores.fechaNac = `La edad debe estar entre ${MIN_STUDENT_AGE} y ${MAX_STUDENT_AGE} años`;
+    }
     const group = this.db.get<Grupo>('SELECT * FROM Grupo WHERE IdGr = ? AND IdC = ?', dto.idGr, ctx.user.IdC as number);
     if (!group) errores.idGr = 'Grupo no válido';
     if (Object.keys(errores).length) throw new BadRequestException({ error: 'Datos no válidos', errores });
@@ -184,10 +202,37 @@ export class StudentsService {
     return { codigo };
   }
 
+  /**
+   * Alta de una familia con el código que le da el centro: crea la cuenta y la vincula al escolar en un solo paso.
+   * Devuelve el IdU creado; quien llama abre la sesión.
+   */
+  registerFamily(dto: RegisterFamilyDto, ip?: string): number {
+    const link = this.db.get<VinculoFamilia & { IdC: number }>(
+      'SELECT v.*, i.IdC FROM VinculoFamilia v JOIN Individuo i ON i.IdI = v.IdI WHERE v.CodigoHash = ? AND v.IdU IS NULL',
+      this.identity.hash(dto.codigo.trim().toUpperCase()),
+    );
+    if (!link) throw new NotFoundException({ error: 'Código no válido o ya utilizado. Pide uno nuevo al centro.' });
+
+    const idU = this.db.transaction(() => {
+      const id = this.auth.createUser({
+        perfil: PROFILES.FAMILY,
+        correo: dto.correo,
+        nombre: dto.nombre,
+        contrasena: dto.contrasena,
+        idC: link.IdC,
+      });
+      this.db.run('UPDATE VinculoFamilia SET IdU = ? WHERE IdV = ?', id, link.IdV);
+      return id;
+    });
+    const user = this.db.get<Usuario>('SELECT * FROM Usuario WHERE IdU = ?', idU) as Usuario;
+    this.audit.log({ user, ip }, 'registro_familia', 'VinculoFamilia', link.IdV);
+    return idU;
+  }
+
   linkFamily(ctx: RequestContext, codigo: string) {
     const link = this.db.get<VinculoFamilia>(
       'SELECT * FROM VinculoFamilia WHERE CodigoHash = ? AND IdU IS NULL',
-      this.identity.hash(codigo),
+      this.identity.hash(codigo.trim().toUpperCase()),
     );
     if (!link) throw new NotFoundException({ error: 'Código no válido o ya utilizado' });
     this.db.run('UPDATE VinculoFamilia SET IdU = ? WHERE IdV = ?', ctx.user.IdU, link.IdV);

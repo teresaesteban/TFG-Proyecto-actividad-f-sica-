@@ -30,6 +30,12 @@ export class TeachersController {
     return this.teachers.assignGroups(ctx, id, dto);
   }
 
+  @Post(':id/restablecer-contrasena')
+  @HttpCode(200)
+  resetPassword(@Ctx() ctx: RequestContext, @Param('id', ParseIntPipe) id: number) {
+    return this.teachers.resetPassword(ctx, id);
+  }
+
   @Post(':id/baja')
   @HttpCode(200)
   deactivate(@Ctx() ctx: RequestContext, @Param('id', ParseIntPipe) id: number, @Body() dto: DeactivateTeacherDto) {

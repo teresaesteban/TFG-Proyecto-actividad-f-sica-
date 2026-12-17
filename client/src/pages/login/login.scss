@@ -20,8 +20,10 @@
       z-index: 1;
     }
 
-    h1 {
+    .login__title {
       max-width: 14ch;
+      font-family: var(--font-display);
+      font-weight: 700;
       font-size: clamp(2.5rem, 1.5rem + 4vw, 4.5rem);
       line-height: 0.98;
       color: #fff;
@@ -50,6 +52,26 @@
     background: var(--color-bg);
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     animation: rise-in 0.5s var(--ease);
+  }
+
+  &__form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    max-width: 28rem;
+  }
+
+  &__help {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
+
+  &__demo {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-border);
   }
 
   &__profiles {
@@ -145,5 +167,22 @@
     &__profiles {
       grid-template-columns: repeat(2, 1fr);
     }
+  }
+}
+
+.login__heading {
+  font-family: var(--font-display);
+  font-size: var(--font-size-xl);
+}
+
+.login__links {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--font-size-sm);
+
+  a {
+    color: var(--color-brand-strong);
+    font-weight: 600;
   }
 }

@@ -2,6 +2,7 @@ import { PROFILES } from '@/constants/profiles';
 
 export const ROUTES = {
   CAPTURE: '/captura',
+  SHEET: '/ficha',
   REPORT: '/informe',
   STUDENTS: '/escolares',
   ADMIN: '/admin',
@@ -20,7 +21,8 @@ const NAV = {
   REPORT: link(ROUTES.REPORT, 'Informes', 'report'),
   MY_REPORT: link(ROUTES.REPORT, 'Mi informe', 'report'),
   CLASSROOM: link(ROUTES.CLASSROOM, 'Informe de aula', 'classroom', 'Aula'),
-  CAPTURE: link(ROUTES.CAPTURE, 'Captura', 'capture'),
+  CAPTURE: link(ROUTES.CAPTURE, 'Captura por grupo', 'capture', 'Captura'),
+  SHEET: link(ROUTES.SHEET, 'Ficha individual', 'sheet', 'Ficha'),
 };
 
 export const NAV_BY_PROFILE = {
@@ -28,7 +30,7 @@ export const NAV_BY_PROFILE = {
   [PROFILES.RESEARCH]: [NAV.EXPORT],
   [PROFILES.EDUCATION_ADMIN]: [NAV.TERRITORIAL],
   [PROFILES.DIRECTION]: [NAV.STUDENTS, NAV.REPORT, NAV.CLASSROOM],
-  [PROFILES.TEACHER]: [NAV.CAPTURE, NAV.REPORT, NAV.CLASSROOM],
+  [PROFILES.TEACHER]: [NAV.CAPTURE, NAV.SHEET, NAV.REPORT, NAV.CLASSROOM],
   [PROFILES.FAMILY]: [NAV.MY_REPORT],
 };
 
@@ -39,4 +41,12 @@ export const HOME_BY_PROFILE = {
   [PROFILES.DIRECTION]: ROUTES.STUDENTS,
   [PROFILES.TEACHER]: ROUTES.CAPTURE,
   [PROFILES.FAMILY]: ROUTES.REPORT,
+};
+
+/** Pantallas accesibles sin sesión. */
+export const PUBLIC_ROUTES = {
+  LOGIN: '/',
+  FORGOT: '/recuperar',
+  RESET: '/restablecer',
+  REGISTER: '/registro',
 };

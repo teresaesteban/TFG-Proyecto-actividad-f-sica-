@@ -3,7 +3,8 @@ import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-const proxy = { '/api': 'http://localhost:3000' };
+// ARAFIT_API_URL permite apuntar a otra API (p. ej. la de las pruebas E2E).
+const proxy = { '/api': process.env.ARAFIT_API_URL ?? 'http://localhost:3000' };
 
 export default defineConfig({
   resolve: {
@@ -32,5 +33,6 @@ export default defineConfig({
     }),
   ],
   server: { proxy },
-  preview: { proxy },
+  // allowedHosts: permite abrir la versión compilada a través de un túnel temporal (cloudflared) para demos
+  preview: { proxy, allowedHosts: ['.trycloudflare.com'] },
 });

@@ -1,20 +1,16 @@
 import { Alert } from '@/components/ui/alert/alert';
 import { CheckboxField } from '@/components/ui/checkbox-field/checkbox-field';
 import { DataTable } from '@/components/ui/data-table/data-table';
-import { MEASUREMENT_STATE_LABELS, MEASUREMENT_STATES } from '@/constants/measurements';
 import { cx } from '@/utils/class-names';
 import { parseDecimal } from '@/utils/format';
+import { measurementState } from '@/utils/measurement-state';
 import { measurementWarning } from '@/utils/measurement-warning';
 import './capture-table.scss';
 
 const INPUT_SELECTOR = '[data-capture-input]';
 
-function stateOf(student, { measurements, server, absent }) {
-  const local = measurements[student.idI];
-  if (local) return { tone: local.estado, label: MEASUREMENT_STATE_LABELS[local.estado] };
-  if (server[student.idI]) return { tone: MEASUREMENT_STATES.SYNCED, label: MEASUREMENT_STATE_LABELS[MEASUREMENT_STATES.SYNCED] };
-  return { tone: 'none', label: absent[student.idI] ? 'No medido (ausente)' : 'Sin medir' };
-}
+const stateOf = (student, { measurements, server, absent }) =>
+  measurementState({ local: measurements[student.idI], server: server[student.idI], absent: absent[student.idI] });
 
 // Enter confirma el valor y salta al siguiente escolar, pensado para teclear en pista.
 const focusNextOnEnter = (event) => {

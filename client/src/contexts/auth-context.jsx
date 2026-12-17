@@ -22,9 +22,9 @@ export function AuthProvider({ children }) {
     if (meQuery.error?.status === 401) clearSession();
   }, [meQuery.error, clearSession]);
 
-  const login = useCallback(
-    async (correo) => {
-      const { token: newToken, usuario } = await loginRequest(correo);
+  /** Abre sesión con la respuesta del servidor ({ token, usuario }): login o registro. */
+  const startSession = useCallback(
+    ({ token: newToken, usuario }) => {
       setToken(newToken);
       queryClient.setQueryData([RQ_ME, newToken], usuario);
       setTokenState(newToken);
@@ -33,9 +33,17 @@ export function AuthProvider({ children }) {
     [queryClient],
   );
 
+  const login = useCallback(async (correo, contrasena) => startSession(await loginRequest(correo, contrasena)), [startSession]);
+
   const value = useMemo(
-    () => ({ user: token ? (meQuery.data ?? null) : null, isLoading: !!token && meQuery.isPending, login, logout: clearSession }),
-    [token, meQuery.data, meQuery.isPending, login, clearSession],
+    () => ({
+      user: token ? (meQuery.data ?? null) : null,
+      isLoading: !!token && meQuery.isPending,
+      login,
+      startSession,
+      logout: clearSession,
+    }),
+    [token, meQuery.data, meQuery.isPending, login, startSession, clearSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

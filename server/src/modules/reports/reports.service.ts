@@ -1,7 +1,8 @@
 import { calcular, Franja, franja, imc } from '@arafit/motor';
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { RequestContext } from '@/common/request-context';
+import { isValidDate } from '@/common/utils/dates';
 import { K_ANONYMITY, PROFILES } from '@/constants/profiles';
 import { AuditService } from '../audit/audit.service';
 import { CalculationService } from '../calculation/calculation.service';
@@ -15,7 +16,15 @@ const MESSAGES: Record<Franja, string> = {
   central: 'Estás en la zona central para tu edad. ¡Sigue así!',
   alta: '¡Buen trabajo! Estás en una franja alta para tu edad.',
 };
+// Medidas corporales (peso, talla, cintura, IMC): un percentil alto no es "mejor", así que el mensaje es neutro.
+const BODY_MESSAGES: Record<Franja, string> = {
+  baja: 'Tu valor está por debajo de la zona central para tu edad. Si tienes dudas, coméntalo con tu familia o tu profesorado.',
+  central: 'Tu valor está en la zona central para tu edad.',
+  alta: 'Tu valor está por encima de la zona central para tu edad. Si tienes dudas, coméntalo con tu familia o tu profesorado.',
+};
 const NO_REFERENCE = 'No se puede calcular la posición: no hay referencia para su edad o sexo.';
+const messageFor = (band: Franja | null, higherIsBetter: boolean): string =>
+  band ? (higherIsBetter ? MESSAGES : BODY_MESSAGES)[band] : NO_REFERENCE;
 
 @Injectable()
 export class ReportsService {
@@ -36,6 +45,7 @@ export class ReportsService {
 
   /** Informe individual con control de acceso y auditoría (CU07). */
   individualFor(ctx: RequestContext, idI: number, fecha: string | undefined, action: string): IndividualReport {
+    if (fecha && !isValidDate(fecha)) throw new BadRequestException({ error: 'Fecha de informe no válida (usa AAAA-MM-DD)' });
     if (!this.canView(ctx.user, idI)) throw new ForbiddenException({ error: 'No tienes acceso a este informe' });
     const report = this.buildIndividual(idI, fecha);
     if (!report) throw new NotFoundException({ error: 'No existe' });
@@ -103,7 +113,7 @@ export class ReportsService {
           percentil: result?.Percentil ?? null,
           z: result?.Z ?? null,
           franja: band,
-          mensaje: band ? MESSAGES[band] : NO_REFERENCE,
+          mensaje: messageFor(band, !!a.MejorSiMayor),
           historico: history,
           fueraDeRango: !!record.FueraDeRango,
         });
@@ -133,7 +143,7 @@ export class ReportsService {
           percentil: r?.percentil ?? null,
           z: r?.z ?? null,
           franja: band,
-          mensaje: band ? MESSAGES[band] : NO_REFERENCE,
+          mensaje: messageFor(band, !!byKey.imc.MejorSiMayor),
           historico: [],
         });
       }

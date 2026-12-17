@@ -4,7 +4,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Ctx, Roles } from '@/common/decorators';
 import { RequestContext } from '@/common/request-context';
 import { PROFILES } from '@/constants/profiles';
-import { SyncRecordsDto, UpdateRecordDto } from './dto';
+import { ListRecordsQueryDto, SyncRecordsDto, UpdateRecordDto } from './dto';
 import { RecordsService } from './records.service';
 
 @ApiTags('Mediciones')
@@ -37,8 +37,8 @@ export class RecordsController {
   }
 
   @Get('registros')
-  list(@Ctx() ctx: RequestContext, @Query('grupo') grupo: string, @Query('actividad') actividad: string, @Query('fecha') fecha: string) {
-    return this.records.list(ctx, Number(grupo), Number(actividad), fecha);
+  list(@Ctx() ctx: RequestContext, @Query() query: ListRecordsQueryDto) {
+    return this.records.list(ctx, query.grupo, query.actividad, query.fecha);
   }
 
   @Put('registros/:id')

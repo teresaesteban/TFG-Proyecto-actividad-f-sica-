@@ -1,7 +1,7 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { RequestContext } from '@/common/request-context';
-import { isValidDate, now, today } from '@/common/utils/dates';
+import { now } from '@/common/utils/dates';
 import { ActivitiesService } from '../activities/activities.service';
 import { AuditService } from '../audit/audit.service';
 import { CalculationService } from '../calculation/calculation.service';
@@ -10,6 +10,7 @@ import { Actividad, Individuo, Registro } from '../database/types';
 import { IdentityService } from '../identity/identity.service';
 import { StudentsService } from '../students/students.service';
 import { SyncItem, UpdateRecordDto } from './dto';
+import { ageError, MAX_BATCH, measurementError, toNumber } from './measurement-rules';
 
 @Injectable()
 export class RecordsService {
@@ -31,6 +32,7 @@ export class RecordsService {
 
   /** Sincronización idempotente (CU05): cada elemento se resuelve de forma independiente. */
   sync(ctx: RequestContext, items: SyncItem[]) {
+    if (items.length > MAX_BATCH) throw new BadRequestException({ error: `Demasiadas mediciones en un envío (máximo ${MAX_BATCH})` });
     const ref = this.calculation.activeReference();
     const resultados = items.map((item) => {
       try {
@@ -43,21 +45,34 @@ export class RecordsService {
   }
 
   private syncOne(ctx: RequestContext, it: SyncItem, idRef?: number) {
+    const reject = (error: string) => ({ idCliente: it?.idCliente, estado: 'rechazado' as const, error });
+    if (!it || typeof it !== 'object') return reject('Medición vacía');
+    if (typeof it.idCliente !== 'string' || !/^[\w-]{1,64}$/.test(it.idCliente)) return reject('Identificador de medición no válido');
+
     const already = this.db.get<{ IdR: number }>('SELECT IdR FROM Registro WHERE IdCliente = ?', it.idCliente);
     if (already) return { idCliente: it.idCliente, estado: 'duplicado', idR: already.IdR };
+
+    const invalid = measurementError({ lectura: it.lectura, fecha: it.fechaLectura, observacion: it.observacion });
+    if (invalid) return reject(invalid);
+    if (!Number.isInteger(it.idI) || !Number.isInteger(it.idA)) return reject('Escolar o prueba no válidos');
 
     const student = this.db.get<Individuo>(
       'SELECT * FROM Individuo WHERE IdI = ? AND IdC = ? AND FechaBaja IS NULL',
       it.idI,
       ctx.user.IdC as number,
     );
-    const activity = this.db.get<Actividad>('SELECT * FROM Actividad WHERE IdA = ? AND Derivada = 0 AND FechaBaja IS NULL', it.idA);
-    const lectura = Number(it.lectura);
-    if (!student || !activity || !Number.isFinite(lectura) || !isValidDate(it.fechaLectura) || it.fechaLectura > today()) {
-      return { idCliente: it.idCliente, estado: 'rechazado', error: 'Datos no válidos' };
-    }
+    if (!student) return reject('El escolar no está en tu centro o está dado de baja');
+    const assigned = this.students.assignedGroups(ctx);
+    if (assigned && !assigned.includes(student.IdGr as number)) return reject('No tienes asignado el grupo de este escolar');
+
+    const activity = this.db.get<Actividad>('SELECT * FROM Actividad WHERE IdA = ? AND FechaBaja IS NULL', it.idA);
+    if (!activity) return reject('Prueba desconocida o dada de baja');
+    if (activity.Derivada) return reject(`${activity.Nombre} se calcula sola: no se mide`);
+    const lectura = toNumber(it.lectura);
 
     const ageSex = this.identity.ageAndSex(student.IdI, it.fechaLectura);
+    const badAge = ageError(ageSex?.edad, it.fechaLectura);
+    if (badAge) return reject(badAge);
     const conflict = this.db.get(
       'SELECT IdR FROM Registro WHERE IdI = ? AND IdA = ? AND FechaLectura = ? AND Valida = 1',
       student.IdI,

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 
 import { RequestContext } from '@/common/request-context';
 import { now } from '@/common/utils/dates';
+import { generatePassword, hashPassword } from '@/common/utils/password';
 import { AuditService } from '../audit/audit.service';
 import { DatabaseService } from '../database/database.service';
 import { Grupo, PersAutorizado } from '../database/types';
@@ -15,7 +16,10 @@ export class TeachersService {
   ) {}
 
   list(ctx: RequestContext) {
-    const teachers = this.db.all<PersAutorizado>('SELECT * FROM PersAutorizado WHERE IdC = ? ORDER BY Apellido1', ctx.user.IdC);
+    const teachers = this.db.all<PersAutorizado & { Correo: string | null }>(
+      'SELECT pa.*, (SELECT u.Correo FROM Usuario u WHERE u.IdPA = pa.IdPA) AS Correo FROM PersAutorizado pa WHERE pa.IdC = ? ORDER BY pa.Apellido1',
+      ctx.user.IdC,
+    );
     return teachers.map((t) => ({
       ...t,
       grupos: this.db.all<{ IdGr: number }>('SELECT IdGr FROM AsignacionGrupo WHERE IdPA = ?', t.IdPA).map((r) => r.IdGr),
@@ -55,6 +59,8 @@ export class TeachersService {
     if (this.db.get('SELECT 1 FROM Usuario WHERE Correo = ?', correo))
       throw new ConflictException({ error: 'Ya existe una cuenta con ese correo' });
 
+    // Contraseña inicial: se devuelve UNA vez para que Dirección se la entregue al docente, que debe cambiarla al entrar.
+    const contrasenaInicial = generatePassword();
     const { idPA, idU } = this.db.transaction(() => {
       const idPA = this.db.run(
         'INSERT INTO PersAutorizado (IdC, NIF, Nombre, Apellido1, Apellido2, FechaAlta) VALUES (?,?,?,?,?,?)',
@@ -66,19 +72,34 @@ export class TeachersService {
         now(),
       ).lastInsertRowid;
       const idU = this.db.run(
-        'INSERT INTO Usuario (IdC, IdPA, IdExterno, Perfil, Correo, Nombre, FechaAlta) VALUES (?,?,?,?,?,?,?)',
+        'INSERT INTO Usuario (IdC, IdPA, IdExterno, Perfil, Correo, Nombre, ContrasenaHash, FechaAlta) VALUES (?,?,?,?,?,?,?,?)',
         ctx.user.IdC,
         idPA,
-        `demo|${dto.correo}`,
+        `local|${correo}`,
         'profesorado',
         correo,
         `${dto.nombre} ${dto.apellido1 ?? ''}`.trim(),
+        hashPassword(contrasenaInicial),
         now(),
       ).lastInsertRowid;
       return { idPA, idU };
     });
     this.audit.log(ctx, 'crear', 'PersAutorizado', idPA, { correo: dto.correo });
-    return { idPA, idU };
+    return { idPA, idU, contrasenaInicial };
+  }
+
+  /** Dirección genera una contraseña nueva para un docente de su centro (p. ej. si la ha olvidado). */
+  resetPassword(ctx: RequestContext, id: number) {
+    const user = this.db.get<{ IdU: number }>(
+      'SELECT u.IdU FROM Usuario u JOIN PersAutorizado pa ON pa.IdPA = u.IdPA WHERE pa.IdPA = ? AND pa.IdC = ? AND u.FechaBaja IS NULL',
+      id,
+      ctx.user.IdC as number,
+    );
+    if (!user) throw new NotFoundException({ error: 'No existe' });
+    const contrasena = generatePassword();
+    this.db.run('UPDATE Usuario SET ContrasenaHash = ? WHERE IdU = ?', hashPassword(contrasena), user.IdU);
+    this.audit.log(ctx, 'restablecer_contrasena', 'Usuario', user.IdU);
+    return { contrasena };
   }
 
   /** Baja del docente con traspaso obligatorio de sus registros (RF-01.3). */

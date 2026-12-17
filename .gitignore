@@ -5,3 +5,7 @@ server/data
 *.tsbuildinfo
 .env
 coverage
+.env.*
+!.env.example
+e2e-report
+test-results

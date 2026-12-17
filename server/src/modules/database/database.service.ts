@@ -25,8 +25,15 @@ export class DatabaseService implements OnModuleDestroy {
     this.identidad = new DatabaseSync(inMemory ? ':memory:' : path.join(dir, 'identidad.db'));
     this.datos.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
     this.datos.exec(DATOS_SCHEMA);
+    this.migrate();
     this.createAuditTriggers();
     this.identidad.exec(IDENTIDAD_SCHEMA);
+  }
+
+  /** Columnas añadidas después de la primera versión (CREATE TABLE IF NOT EXISTS no altera tablas existentes). */
+  private migrate() {
+    const columns = this.datos.prepare('PRAGMA table_info(Usuario)').all() as { name: string }[];
+    if (!columns.some((c) => c.name === 'ContrasenaHash')) this.datos.exec('ALTER TABLE Usuario ADD COLUMN ContrasenaHash TEXT');
   }
 
   onModuleDestroy() {

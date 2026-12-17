@@ -1,17 +1,37 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { RequestContext } from '@/common/request-context';
-import { isValidDate, now, today } from '@/common/utils/dates';
+import { now } from '@/common/utils/dates';
 import { AuditService } from '../audit/audit.service';
 import { CalculationService } from '../calculation/calculation.service';
 import { DatabaseService } from '../database/database.service';
 import { Actividad, Individuo, Registro, SqlValue } from '../database/types';
 import { IdentityService } from '../identity/identity.service';
+import { ageError, MAX_BATCH, measurementError, toNumber } from '../records/measurement-rules';
 import { ExportQueryDto, ImportRow } from './dto';
 
 type Row = Record<string, SqlValue>;
 
 const splitList = (value?: string): string[] => (value ?? '').split(',').filter(Boolean);
+
+type CsvStyle = { separator: string; decimalComma: boolean; bom: boolean };
+/** Estándar (RFC 4180): lo leen R, SPSS, Python o LibreOffice sin configurar nada. */
+const STANDARD_CSV: CsvStyle = { separator: ',', decimalComma: false, bom: false };
+/** Excel en español: separa columnas con ";", usa coma decimal y necesita la marca UTF-8 (BOM) para las tildes. */
+const EXCEL_CSV: CsvStyle = { separator: ';', decimalComma: true, bom: true };
+
+function toCsv(rows: Row[], style: CsvStyle): string {
+  const columns = Object.keys(rows[0]);
+  const cell = (value: SqlValue | undefined): string => {
+    if (value === null || value === undefined) return '';
+    let text = typeof value === 'number' && style.decimalComma ? String(value).replace('.', ',') : String(value);
+    if (text.includes(style.separator) || /["\r\n]/.test(text)) text = `"${text.replaceAll('"', '""')}"`;
+    return text;
+  };
+  const lines = [columns.join(style.separator), ...rows.map((row) => columns.map((c) => cell(row[c])).join(style.separator))];
+  return (style.bom ? '﻿' : '') + lines.join('\r\n');
+}
 
 @Injectable()
 export class ExportService {
@@ -54,117 +74,152 @@ export class ExportService {
       ...params,
     );
 
-    const countOnly = query.contar === '1';
-    if (!rows.length && !countOnly) throw new NotFoundException({ error: 'La selección no devuelve registros' });
+    // El recuento se pide cada vez que cambia un filtro: no es una exportación y no se audita.
+    if (query.contar === '1') return { count: rows.length };
+    if (!rows.length) throw new NotFoundException({ error: 'La selección no devuelve registros' });
     this.audit.log(ctx, 'exportar', 'Registro', null, {
-      formato: format,
+      formato: query.formato ?? 'csv',
       centros,
       pruebas,
       curso: query.curso ?? null,
       filas: rows.length,
     });
 
-    if (countOnly) return { count: rows.length };
     if (format === 'json') return { format, rows };
-    const columns = Object.keys(rows[0]);
-    const csv = [columns.join(','), ...rows.map((row) => columns.map((c) => row[c] ?? '').join(','))].join('\n');
-    return { format, csv };
+    return { format, csv: toCsv(rows, query.formato === 'excel' ? EXCEL_CSV : STANDARD_CSV) };
   }
 
-  /** Importa un CSV parseado como array de registros (CU10). Solo admin puede importar. */
-  import(ctx: RequestContext, rows: ImportRow[]): { importados: number; rechazados: { linea: number; error: string }[] } {
+  /**
+   * Importa mediciones (CU10). Solo Administración. Cada fila se valida por separado y se informa del motivo de
+   * rechazo con su línea. Con `simular` se comprueba todo sin guardar nada (vista previa).
+   */
+  import(ctx: RequestContext, rows: ImportRow[], { simular = false } = {}): ImportResult {
+    if (!rows.length) throw new BadRequestException({ error: 'El fichero no tiene filas de datos' });
+    if (rows.length > MAX_BATCH) throw new BadRequestException({ error: `Como máximo ${MAX_BATCH} filas por importación` });
+
     const ref = this.calculation.activeReference();
     const activities = Object.fromEntries(
       this.db.all<Actividad>('SELECT * FROM Actividad WHERE FechaBaja IS NULL').map((a) => [a.Clave, a]),
     );
-    const importados: number[] = [];
+    let importados = 0;
+    let fueraDeRango = 0;
     const rechazados: { linea: number; error: string }[] = [];
+    const seen = new Map<string, number>();
 
-    this.db.transaction(() => {
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        const lineNum = i + 1;
+    const importRow = (row: ImportRow, i: number) => {
+      const linea = row.linea ?? i + 1;
+      const reject = (error: string) => rechazados.push({ linea, error });
 
-        const activity = activities[row.prueba];
-        if (!activity || activity.Derivada) {
-          rechazados.push({ linea: lineNum, error: `Prueba desconocida o derivada: ${row.prueba}` });
-          continue;
-        }
+      const invalid = measurementError({ lectura: row.valor, fecha: row.fecha, observacion: row.observacion || undefined });
+      if (invalid) return reject(invalid);
+      const idI = Number(row.idI);
+      if (!Number.isInteger(idI) || idI <= 0) return reject(`Identificador de escolar no válido: ${String(row.idI ?? '(vacío)')}`);
 
-        const student = this.db.get<Individuo>('SELECT * FROM Individuo WHERE IdI = ? AND FechaBaja IS NULL', row.idI);
-        if (!student) {
-          rechazados.push({ linea: lineNum, error: `Escolar ${row.idI} no encontrado o dado de baja` });
-          continue;
-        }
+      const activity = activities[String(row.prueba ?? '').trim()];
+      if (!activity) return reject(`Prueba desconocida: ${String(row.prueba ?? '(vacía)')} (usa la clave del catálogo, p. ej. salto)`);
+      if (activity.Derivada) return reject(`${activity.Nombre} se calcula sola: no se importa`);
 
-        const lectura = Number(row.valor);
-        if (!Number.isFinite(lectura)) {
-          rechazados.push({ linea: lineNum, error: `Valor no numérico: ${row.valor}` });
-          continue;
-        }
+      const student = this.db.get<Individuo>('SELECT * FROM Individuo WHERE IdI = ? AND FechaBaja IS NULL', idI);
+      if (!student) return reject(`Escolar ${idI} no encontrado o dado de baja`);
 
-        if (!isValidDate(row.fecha) || row.fecha > today()) {
-          rechazados.push({ linea: lineNum, error: `Fecha no válida: ${row.fecha}` });
-          continue;
-        }
+      const ageSex = this.identity.ageAndSex(student.IdI, row.fecha);
+      const badAge = ageError(ageSex?.edad, row.fecha);
+      if (badAge) return reject(badAge);
 
-        const ageSex = this.identity.ageAndSex(student.IdI, row.fecha);
-        const outOfRange = this.calculation.isOutOfRange(activity, lectura) ? 1 : 0;
-        const idCliente = `import-${Date.now()}-${i}`;
+      const key = `${idI}|${activity.IdA}|${row.fecha}`;
+      const previous = seen.get(key);
+      if (previous) return reject(`Repetida: la línea ${previous} ya trae ${activity.Clave} de ese escolar en esa fecha`);
+      seen.set(key, linea);
+      if (this.db.get('SELECT 1 FROM Registro WHERE IdI = ? AND IdA = ? AND FechaLectura = ? AND Valida = 1', idI, activity.IdA, row.fecha))
+        return reject(`Ya existe una medición de ${activity.Clave} de ese escolar el ${row.fecha}`);
 
-        const idR = this.db.run(
-          `INSERT INTO Registro (IdI, IdA, IdPA, Lectura, FechaLectura, FechaAlta, EdadAnios, SexoReferencia, FueraDeRango, IdCliente, Valida, Observacion)
-           VALUES (?,?,?,?,?,?,?,?,?,?,1,?)`,
-          student.IdI,
-          activity.IdA,
-          ctx.user.IdPA ?? ctx.user.IdU,
-          lectura,
-          row.fecha,
-          now(),
-          ageSex?.edad ?? null,
-          ageSex?.sexo ?? null,
-          outOfRange,
-          idCliente,
-          row.observacion ?? null,
-        ).lastInsertRowid;
+      const lectura = toNumber(row.valor);
+      const outOfRange = this.calculation.isOutOfRange(activity, lectura) ? 1 : 0;
+      fueraDeRango += outOfRange;
+      importados++;
+      if (simular) return;
 
-        if (ref && ageSex) {
-          this.calculation.calculateRecord(this.db.get<Registro>('SELECT * FROM Registro WHERE IdR = ?', idR) as Registro, ref.IdRef);
-        }
-
-        importados.push(Number(idR));
+      const idR = this.db.run(
+        `INSERT INTO Registro (IdI, IdA, IdPA, Lectura, FechaLectura, FechaAlta, EdadAnios, SexoReferencia, FueraDeRango, IdCliente, Valida, Observacion)
+         VALUES (?,?,?,?,?,?,?,?,?,?,1,?)`,
+        student.IdI,
+        activity.IdA,
+        ctx.user.IdPA ?? ctx.user.IdU,
+        lectura,
+        row.fecha,
+        now(),
+        ageSex?.edad ?? null,
+        ageSex?.sexo ?? null,
+        outOfRange,
+        `import-${randomUUID()}`,
+        row.observacion || null,
+      ).lastInsertRowid;
+      if (ref && ageSex) {
+        this.calculation.calculateRecord(this.db.get<Registro>('SELECT * FROM Registro WHERE IdR = ?', idR) as Registro, ref.IdRef);
       }
-    });
+    };
 
-    this.audit.log(ctx, 'importar', 'Registro', null, { importados: importados.length, rechazados: rechazados.length });
-    return { importados: importados.length, rechazados };
+    this.db.transaction(() => rows.forEach(importRow));
+    if (!simular) this.audit.log(ctx, 'importar', 'Registro', null, { importados, rechazados: rechazados.length });
+    return { simulado: simular, importados, fueraDeRango, rechazados };
   }
 
-  /** Parsea texto CSV a filas. Espera cabeceras: idI, prueba, valor, fecha[, observacion]. */
+  /**
+   * Lee un CSV de mediciones. Cabeceras obligatorias: idI, prueba, valor, fecha (observacion opcional), en cualquier orden.
+   * Admite el CSV de Excel en español (";" y coma decimal), la marca UTF-8 (BOM), saltos de línea de Windows y comillas.
+   */
   parseCsv(text: string): ImportRow[] {
-    const lines = text.trim().split('\n');
-    if (lines.length < 2) return [];
-    const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
-    const idxIdI = headers.indexOf('idi');
-    const idxPrueba = headers.indexOf('prueba');
-    const idxValor = headers.indexOf('valor');
-    const idxFecha = headers.indexOf('fecha');
-    const idxObs = headers.indexOf('observacion');
-    if (idxIdI < 0 || idxPrueba < 0 || idxValor < 0 || idxFecha < 0) {
-      throw new NotFoundException({ error: 'CSV debe tener cabeceras: idI, prueba, valor, fecha' });
-    }
-    return lines
-      .slice(1)
-      .filter((l) => l.trim())
-      .map((line) => {
-        const cols = line.split(',').map((c) => c.trim());
-        return {
-          idI: Number(cols[idxIdI]),
-          prueba: cols[idxPrueba],
-          valor: Number(cols[idxValor]),
-          fecha: cols[idxFecha],
-          observacion: idxObs >= 0 ? cols[idxObs] || undefined : undefined,
-        };
+    const lines = text.replace(/^﻿/, '').split(/\r?\n/);
+    const headerLine = lines[0] ?? '';
+    const separator = (headerLine.match(/;/g)?.length ?? 0) > (headerLine.match(/,/g)?.length ?? 0) ? ';' : ',';
+    const headers = splitCsvLine(headerLine, separator).map((h) => h.trim().toLowerCase());
+    const missing = REQUIRED_COLUMNS.filter((c) => !headers.includes(c.toLowerCase()));
+    if (missing.length) {
+      throw new BadRequestException({
+        error: `Faltan columnas en la primera línea: ${missing.join(', ')}. Deben ser: ${REQUIRED_COLUMNS.join(', ')} (y opcionalmente observacion)`,
       });
+    }
+    const col = (name: string) => headers.indexOf(name);
+    const rows: ImportRow[] = [];
+    lines.forEach((line, index) => {
+      if (index === 0 || !line.trim()) return;
+      const cells = splitCsvLine(line, separator).map((c) => c.trim());
+      rows.push({
+        linea: index + 1,
+        idI: Number(cells[col('idi')]),
+        prueba: cells[col('prueba')] ?? '',
+        valor: cells[col('valor')] ?? '',
+        fecha: cells[col('fecha')] ?? '',
+        observacion: col('observacion') >= 0 ? cells[col('observacion')] || undefined : undefined,
+      });
+    });
+    return rows;
   }
+}
+
+type ImportResult = { simulado: boolean; importados: number; fueraDeRango: number; rechazados: { linea: number; error: string }[] };
+
+const REQUIRED_COLUMNS = ['idI', 'prueba', 'valor', 'fecha'];
+
+/** Separa una línea CSV respetando comillas ("a;b" es una sola celda y "" es una comilla). */
+function splitCsvLine(line: string, separator: string): string[] {
+  const cells: string[] = [];
+  let current = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quoted) {
+      if (ch === '"' && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else current += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === separator) {
+      cells.push(current);
+      current = '';
+    } else current += ch;
+  }
+  cells.push(current);
+  return cells;
 }

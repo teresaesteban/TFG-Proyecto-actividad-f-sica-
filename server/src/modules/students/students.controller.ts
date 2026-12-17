@@ -1,18 +1,24 @@
-import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, NotFoundException, Param, ParseIntPipe, Post, Query, Res } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Response } from 'express';
+import type { Response } from 'express';
 
-import { Ctx, Roles } from '@/common/decorators';
+import { Ctx, Public, Roles } from '@/common/decorators';
 import { RequestContext } from '@/common/request-context';
 import { PROFILES } from '@/constants/profiles';
-import { ChangeGroupDto, CreateStudentDto, LinkFamilyDto, TransferDto } from './dto';
+import { AuthService } from '../auth/auth.service';
+import { LoginThrottle } from '../auth/login-throttle';
+import { ChangeGroupDto, CreateStudentDto, LinkFamilyDto, RegisterFamilyDto, TransferDto } from './dto';
 import { StudentsService } from './students.service';
 
 @ApiTags('Escolares')
 @ApiBearerAuth()
 @Controller()
 export class StudentsController {
-  constructor(private readonly students: StudentsService) {}
+  constructor(
+    private readonly students: StudentsService,
+    private readonly auth: AuthService,
+    private readonly throttle: LoginThrottle,
+  ) {}
 
   @Get('grupos')
   @Roles(PROFILES.PRINCIPAL, PROFILES.TEACHER)
@@ -65,6 +71,24 @@ export class StudentsController {
   @Roles(PROFILES.PRINCIPAL)
   createFamilyCode(@Ctx() ctx: RequestContext, @Param('id', ParseIntPipe) id: number) {
     return this.students.createFamilyCode(ctx, id);
+  }
+
+  /** Registro público de una familia con el código del centro. Devuelve la sesión ya abierta. */
+  @Public()
+  @Post('familia/registro')
+  @HttpCode(201)
+  registerFamily(@Body() dto: RegisterFamilyDto, @Ctx() ctx: RequestContext) {
+    // Freno a probar códigos a ciegas: cuenta los intentos fallidos por IP.
+    const key = `registro:${ctx.ip ?? 'sin-ip'}`;
+    this.throttle.assertAllowed(key);
+    let idU: number;
+    try {
+      idU = this.students.registerFamily(dto, ctx.ip);
+    } catch (error) {
+      if (error instanceof NotFoundException) this.throttle.fail(key);
+      throw error;
+    }
+    return this.auth.startSession(idU);
   }
 
   @Post('familia/vincular')

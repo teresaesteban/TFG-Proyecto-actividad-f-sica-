@@ -66,4 +66,5 @@ const absenceKey = (idI, idA, fecha) => `${idI}|${idA}|${fecha}`;
 export const isAbsent = async (idI, idA, fecha) => !!(await db.ausentes.get(absenceKey(idI, idA, fecha)));
 export const markAbsent = (idI, idA, fecha) => db.ausentes.put({ clave: absenceKey(idI, idA, fecha) });
 export const unmarkAbsent = (idI, idA, fecha) => db.ausentes.delete(absenceKey(idI, idA, fecha));
-export const getMeasurement = (idI, idA, fecha) => db.mediciones.get([idI, idA, fecha]);
+// Búsqueda por el índice compuesto (la clave primaria es idCliente).
+export const getMeasurement = (idI, idA, fecha) => db.mediciones.where('[idI+idA+fecha]').equals([idI, idA, fecha]).first();

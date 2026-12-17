@@ -79,6 +79,11 @@
     }
   }
 
+  // Botón de cambiar contraseña: mismo aspecto que salir, y salir queda pegado a él.
+  &__password + &__logout {
+    margin-left: var(--space-2);
+  }
+
   @media print {
     display: none;
   }

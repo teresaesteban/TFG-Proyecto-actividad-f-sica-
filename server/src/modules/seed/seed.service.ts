@@ -1,11 +1,23 @@
 import { Injectable } from '@nestjs/common';
 
 import { now, today } from '@/common/utils/dates';
+import { hashPassword } from '@/common/utils/password';
+import { DEMO_PASSWORD_DEV, secret } from '@/constants/env';
 import { CalculationService } from '../calculation/calculation.service';
 import { DatabaseService } from '../database/database.service';
 import { Actividad } from '../database/types';
 import { IdentityService } from '../identity/identity.service';
-import { ACTIVITIES, BASE_LMS, FAMILY_DEMO_CODE, FIRST_NAMES_F, FIRST_NAMES_M, LAST_NAMES, SEX_FACTOR, syntheticNif } from './seed.data';
+import {
+  ACTIVITIES,
+  BASE_LMS,
+  FAMILY_DEMO_CODE,
+  FAMILY_SIGNUP_DEMO_CODE,
+  FIRST_NAMES_F,
+  FIRST_NAMES_M,
+  LAST_NAMES,
+  SEX_FACTOR,
+  syntheticNif,
+} from './seed.data';
 
 type RefRow = { L: number; M: number; S: number; Edad: number };
 
@@ -37,6 +49,16 @@ export class SeedService {
 
   seedIfEmpty() {
     return this.isEmpty() ? this.run() : null;
+  }
+
+  /** BD de demo creadas antes de existir el registro de familias: añade el código sin usar si falta. */
+  ensureFamilySignupCode() {
+    const hash = this.identity.hash(FAMILY_SIGNUP_DEMO_CODE);
+    if (this.db.get('SELECT 1 FROM VinculoFamilia WHERE CodigoHash = ?', hash)) return;
+    const student = this.db.get<{ IdI: number }>(
+      "SELECT i.IdI FROM Individuo i JOIN Centro c ON c.IdC = i.IdC WHERE c.CodigoCentro = '50000001' AND i.FechaBaja IS NULL AND i.IdI NOT IN (SELECT IdI FROM VinculoFamilia) ORDER BY i.IdI LIMIT 1",
+    );
+    if (student) this.db.run('INSERT INTO VinculoFamilia (IdI, CodigoHash, FechaAlta) VALUES (?,?,?)', student.IdI, hash, now());
   }
 
   private loadReference(timestamp: string): number {
@@ -74,7 +96,7 @@ export class SeedService {
     datos.exec(`DELETE FROM EventoAuditoria; DELETE FROM VinculoFamilia; DELETE FROM Resultado; DELETE FROM Registro;
       DELETE FROM Matricula; DELETE FROM AsignacionGrupo; DELETE FROM Individuo; DELETE FROM Grupo;
       DELETE FROM ProyectoInvestigador; DELETE FROM ProyectoCentro; DELETE FROM Proyecto;
-      DELETE FROM Usuario; DELETE FROM PersAutorizado; DELETE FROM Centro;
+      DELETE FROM RecuperacionContrasena; DELETE FROM Usuario; DELETE FROM PersAutorizado; DELETE FROM Centro;
       DELETE FROM ReferenciaValor; DELETE FROM ReferenciaVersion; DELETE FROM Actividad;`);
     identidad.exec('DELETE FROM Persona;');
     this.calculation.clearCache();
@@ -103,9 +125,13 @@ export class SeedService {
     const pa2 = teacher(c1, '23456789D', 'Jorge', 'Blasco', 'Ruiz');
     const pa3 = teacher(c2, '34567890V', 'Elena', 'Ibáñez', 'Serrano');
 
-    const insU = datos.prepare('INSERT INTO Usuario (IdC, IdPA, IdExterno, Perfil, Correo, Nombre, FechaAlta) VALUES (?,?,?,?,?,?,?)');
+    const insU = datos.prepare(
+      'INSERT INTO Usuario (IdC, IdPA, IdExterno, Perfil, Correo, Nombre, ContrasenaHash, FechaAlta) VALUES (?,?,?,?,?,?,?,?)',
+    );
+    // Todos los usuarios sintéticos comparten la contraseña de demo (un único hash: scrypt es lento a propósito).
+    const passwordHash = hashPassword(secret('ARAFIT_DEMO_PASSWORD', DEMO_PASSWORD_DEV));
     const user = (c: number | null, p: number | null, perfil: string, correo: string, nombre: string) =>
-      Number(insU.run(c, p, `demo|${correo}`, perfil, correo, nombre, t).lastInsertRowid);
+      Number(insU.run(c, p, `demo|${correo}`, perfil, correo, nombre, passwordHash, t).lastInsertRowid);
     user(null, null, 'admin', 'admin@arafit.test', 'Administración técnica');
     user(null, null, 'investigacion', 'investigacion@arafit.test', 'Equipo EXER-GENUD');
     user(null, null, 'admin_educativa', 'educativa@arafit.test', 'Administración educativa');
@@ -296,6 +322,16 @@ export class SeedService {
       datos
         .prepare('INSERT INTO VinculoFamilia (IdI, IdU, CodigoHash, FechaAlta) VALUES (?,?,?,?)')
         .run(lucia, family, this.identity.hash(FAMILY_DEMO_CODE), t);
+
+      // Otro escolar del mismo centro con un código aún sin usar, para probar el registro de familias.
+      const other = datos.prepare('SELECT IdI FROM Individuo WHERE IdC = ? AND IdI <> ? ORDER BY IdI LIMIT 1').get(c1, lucia) as
+        | { IdI: number }
+        | undefined;
+      if (other) {
+        datos
+          .prepare('INSERT INTO VinculoFamilia (IdI, CodigoHash, FechaAlta) VALUES (?,?,?)')
+          .run(other.IdI, this.identity.hash(FAMILY_SIGNUP_DEMO_CODE), t);
+      }
     }
 
     // --- Mediciones del curso anterior para alumnos con historial ---

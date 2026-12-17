@@ -1,24 +1,37 @@
-// Orden de la ficha individual e instrucción breve de cada prueba, siguiendo la batería ALPHA-Fit
-// que usa FitBack: primero antropometría, después fuerza y flexibilidad, y la prueba de resistencia al final.
-// Las pruebas del catálogo que no estén aquí (añadidas por administración) se muestran al final sin instrucción.
+// Ficha individual con la misma estructura que el formulario de introducción de datos de FitBack
+// (batería ALPHA-Fit): cada prueba con lo que mide, su unidad y una instrucción breve.
+// Las pruebas del catálogo que no estén aquí (añadidas por administración) se muestran al final.
 export const TEST_PROTOCOL = [
-  { clave: 'talla', instruccion: 'Descalzo, de espaldas al tallímetro y mirando al frente. Anota con un decimal.' },
-  { clave: 'peso', instruccion: 'Descalzo y con ropa ligera. Precisión de 0,1 kg.' },
-  { clave: 'cintura', instruccion: 'Cinta a la altura del ombligo, al final de una espiración normal.' },
-  { clave: 'dinamometria', instruccion: 'Dos intentos con cada mano. Anota la media de la mejor marca de cada mano.' },
-  { clave: 'salto', instruccion: 'Pies juntos y sin carrerilla. Anota el mejor de dos saltos.' },
-  { clave: 'flexion', instruccion: 'Sentado, piernas estiradas. Anota el mejor de dos intentos (puede ser negativo).' },
-  { clave: 'palier', instruccion: 'Se hace una sola vez y al final. Anota el último periodo completado (p. ej. 6,5).' },
+  { clave: 'talla', mide: 'Antropometría', instruccion: 'Descalzo, de espaldas al tallímetro y mirando al frente. Anota con un decimal.' },
+  { clave: 'peso', mide: 'Antropometría', instruccion: 'Descalzo y con ropa ligera. Precisión de 0,1 kg.' },
+  { clave: 'cintura', mide: 'Composición corporal', instruccion: 'Cinta a la altura del ombligo, al final de una espiración normal.' },
+  {
+    clave: 'palier',
+    mide: 'Capacidad cardiorrespiratoria',
+    instruccion: 'Se hace una sola vez y al final de la sesión. Anota el último periodo completado (p. ej. 6,5).',
+  },
+  { clave: 'salto', mide: 'Potencia muscular', instruccion: 'Pies juntos y sin carrerilla. Anota el mejor de dos saltos.' },
+  {
+    clave: 'dinamometria',
+    mide: 'Fuerza muscular',
+    instruccion: 'Dos intentos con cada mano. Anota la media de la mejor marca de cada mano.',
+  },
+  {
+    clave: 'flexion',
+    mide: 'Flexibilidad',
+    instruccion: 'Sentado, piernas estiradas. Anota el mejor de dos intentos (puede ser negativo).',
+  },
 ];
 
 export const SAFETY_NOTE =
-  'Antes de empezar: calentamiento de 5 a 10 minutos y sin ejercicio intenso en las 48 horas previas. La prueba de ida y vuelta, siempre la última.';
+  'Antes de empezar: calentamiento de 5 a 10 minutos y sin ejercicio intenso en las 48 horas previas. La prueba de ida y vuelta, siempre la última de la sesión.';
 
-const ORDER = new Map(TEST_PROTOCOL.map((test, index) => [test.clave, index]));
-const INSTRUCTIONS = new Map(TEST_PROTOCOL.map((test) => [test.clave, test.instruccion]));
+const BY_KEY = new Map(TEST_PROTOCOL.map((test, index) => [test.clave, { ...test, index }]));
 
 /** Pruebas medibles en el orden de la ficha. */
 export const inProtocolOrder = (activities) =>
-  [...activities].sort((a, b) => (ORDER.get(a.Clave) ?? Number.MAX_SAFE_INTEGER) - (ORDER.get(b.Clave) ?? Number.MAX_SAFE_INTEGER));
+  [...activities].sort(
+    (a, b) => (BY_KEY.get(a.Clave)?.index ?? Number.MAX_SAFE_INTEGER) - (BY_KEY.get(b.Clave)?.index ?? Number.MAX_SAFE_INTEGER),
+  );
 
-export const instructionFor = (activity) => INSTRUCTIONS.get(activity.Clave) ?? null;
+export const protocolFor = (activity) => BY_KEY.get(activity.Clave) ?? { mide: null, instruccion: null };

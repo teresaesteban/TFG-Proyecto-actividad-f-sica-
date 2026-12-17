@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { PENDING_REFRESH_MS } from '@/constants/app';
-import { RQ_CONFLICTS, RQ_LOCAL_CAPTURE, RQ_PENDING_COUNT, RQ_SERVER_RECORDS } from '@/constants/react-query';
+import { RQ_CONFLICTS, RQ_LOCAL_CAPTURE, RQ_PENDING_COUNT, RQ_SERVER_RECORDS, RQ_STUDENT_REPORT } from '@/constants/react-query';
 import { countPending } from '@/services/offline/local-db';
 import { onSyncChange, startAutoSync, syncPending } from '@/services/offline/sync';
 
@@ -20,7 +20,9 @@ export function useSyncQueue() {
     () =>
       onSyncChange(() => {
         queryClient.invalidateQueries({ queryKey: [RQ_PENDING_COUNT] });
-        for (const key of [RQ_LOCAL_CAPTURE, RQ_SERVER_RECORDS, RQ_CONFLICTS]) queryClient.invalidateQueries({ queryKey: [key] });
+        // El informe también: la ficha individual lo enseña justo después de guardar.
+        for (const key of [RQ_LOCAL_CAPTURE, RQ_SERVER_RECORDS, RQ_CONFLICTS, RQ_STUDENT_REPORT])
+          queryClient.invalidateQueries({ queryKey: [key] });
       }),
     [queryClient],
   );

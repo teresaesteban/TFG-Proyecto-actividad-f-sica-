@@ -1,72 +1,9 @@
 @use "@/styles/mixins" as *;
 
 .sheet-form {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-
-  &__list {
-    display: grid;
-    gap: var(--space-3);
-    padding: 0;
-    margin: 0;
-    list-style: none;
-    counter-reset: prueba;
-
-    @include from($breakpoint-lg) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  &__item {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-3) var(--space-4);
-    background: var(--color-surface);
-    border: 1.5px solid var(--color-border-soft);
-    border-radius: var(--radius-md);
-    counter-increment: prueba;
-  }
-
-  &__head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: var(--space-1) var(--space-3);
-  }
-
-  &__label {
-    font-weight: 700;
-
-    &::before {
-      content: counter(prueba) ". ";
-      color: var(--color-text-muted);
-    }
-  }
-
-  &__unit {
-    font-weight: 400;
-    color: var(--color-text-muted);
-  }
-
-  &__hint {
-    margin: 0;
-    font-size: var(--font-size-sm);
-    color: var(--color-text-muted);
-  }
-
-  &__controls {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-3);
-  }
-
   &__input {
     @include control;
-    width: 9rem;
+    width: 8rem;
     min-height: 3.25rem;
     font-size: var(--font-size-lg);
     font-weight: 700;
@@ -76,6 +13,42 @@
     &:focus-visible {
       background: #fbffe6;
       box-shadow: 3px 3px 0 var(--color-accent);
+    }
+  }
+
+  &__unit {
+    min-width: 3.5rem;
+    color: var(--color-text-muted);
+  }
+
+  &__bmi {
+    min-width: 8rem;
+    font-size: var(--font-size-lg);
+    font-weight: 700;
+    text-align: right;
+  }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  &__how {
+    margin-top: var(--space-1);
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+
+    summary {
+      width: fit-content;
+      cursor: pointer;
+      font-weight: 600;
+    }
+
+    p {
+      margin: var(--space-1) 0 0;
     }
   }
 
@@ -113,13 +86,5 @@
     &--none {
       color: var(--color-text-muted);
     }
-  }
-
-  &__bmi {
-    margin: 0;
-  }
-
-  &__submit {
-    align-self: flex-start;
   }
 }

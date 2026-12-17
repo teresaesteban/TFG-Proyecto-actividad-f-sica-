@@ -1,0 +1,86 @@
+@use "@/styles/mixins" as *;
+
+.sheet-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+
+  &__title {
+    margin: 0;
+    font-size: var(--font-size-lg);
+  }
+
+  &__panel {
+    display: flex;
+    flex-direction: column;
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-bg);
+    border: 1.5px solid var(--color-border-soft);
+    border-radius: var(--radius-lg, 1rem);
+  }
+
+  &__row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-4);
+    align-items: center;
+    padding: var(--space-3) 0;
+
+    & + & {
+      border-top: 1px solid var(--color-border-soft);
+    }
+  }
+
+  &__label {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &__name {
+    font-weight: 700;
+  }
+
+  &__sub {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
+
+  &__control {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+
+    select,
+    input:not([type="checkbox"], [type="radio"]) {
+      @include control;
+      min-width: 12rem;
+    }
+  }
+
+  &__footer {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  // En móvil, el control debajo de la etiqueta y a todo el ancho.
+  @media (width < 40em) {
+    &__row {
+      grid-template-columns: 1fr;
+    }
+
+    &__control {
+      justify-content: flex-start;
+
+      select,
+      input:not([type="checkbox"], [type="radio"]) {
+        flex: 1;
+        min-width: 0;
+      }
+    }
+  }
+}
